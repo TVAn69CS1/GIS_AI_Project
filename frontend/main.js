@@ -2,6 +2,7 @@
 const PATHS = {
   ortho: "../data/raster/orthophoto_preview.png",
   classification: "../data/raster/classification_preview.png",
+  classificationStats: "../data/raster/classification_stats.json",
   yolo: "../data/spatial_output/detections.geojson"
 };
 const BOUNDS = L.latLngBounds(
@@ -29,6 +30,29 @@ function conf(p) {
   return Number.isFinite(n) ? n : null;
 }
 function pct(n) { return n === null ? "N/A" : (n*100).toFixed(1)+"%"; }
+function areaLabel(m2, ha) {
+  const fmt = new Intl.NumberFormat("vi-VN", {maximumFractionDigits: 1});
+  return `${fmt.format(m2)} m² · ${fmt.format(ha)} ha`;
+}
+async function loadClassificationStats() {
+  try {
+    const r = await fetch(PATHS.classificationStats);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const stats = await r.json();
+    $("vegetation-area").textContent = areaLabel(stats.vegetation.area_m2, stats.vegetation.area_ha);
+    $("vegetation-share").textContent = `${stats.vegetation.percent.toFixed(1)}% tổng diện tích`;
+    $("soil-area").textContent = areaLabel(stats.soil_other.area_m2, stats.soil_other.area_ha);
+    $("soil-share").textContent = `${stats.soil_other.percent.toFixed(1)}% tổng diện tích`;
+    $("total-area").textContent = areaLabel(stats.total.area_m2, stats.total.area_ha);
+  } catch (error) {
+    console.error("Classification stats:", error);
+    $("vegetation-area").textContent = "Chưa có số liệu";
+    $("soil-area").textContent = "Chưa có số liệu";
+    $("total-area").textContent = "Chạy lại spectral_analysis.py";
+    $("vegetation-share").textContent = "";
+    $("soil-share").textContent = "";
+  }
+}
 function label(f,i) {
   const p=props(f); return p.label ?? p.class_name ?? p.name ?? p.class ?? `Đối tượng ${p.id ?? i+1}`;
 }
@@ -138,6 +162,7 @@ function bindControls() {
 }
 async function init() {
   bindControls();
+  loadClassificationStats();
   const results=await Promise.allSettled([loadOrtho(),loadYolo()]);
   const ok=results.map(r=>r.status==="fulfilled");
   if(!ok[0]) {console.error("Orthophoto:",results[0].reason);$("toggle-ortho").checked=false;}

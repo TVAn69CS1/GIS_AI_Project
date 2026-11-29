@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import numpy as np
 from osgeo import gdal, osr
 
@@ -7,13 +8,14 @@ gdal.UseExceptions()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 INPUT_NORMALIZED_TIF = PROJECT_ROOT / "data" / "raster" / "orthophoto_normalized.tif"
 OUTPUT_CLASS_TIF = PROJECT_ROOT / "data" / "raster" / "classification_veg_soil.tif"
+OUTPUT_STATS_JSON = PROJECT_ROOT / "data" / "raster" / "classification_stats.json"
 
 
 def analyze_vegetation_and_area(
     input_tif: Path,
     output_tif: Path,
     exg_threshold: float = 0.08,
-    utm_epsg: int = 32648,
+    utm_epsg: int = 32617,
 ) -> None:
     output_tif.parent.mkdir(parents=True, exist_ok=True)
 
@@ -111,6 +113,16 @@ def analyze_vegetation_and_area(
     print(f"Thực vật (Class 1)  : {veg_px} px | {veg_m2:.2f} m² | {veg_m2/10000:.4f} ha | {veg_pct:.2f}%")
     print(f"Đất / Khác (Class 2): {soil_px} px | {soil_m2:.2f} m² | {soil_m2/10000:.4f} ha | {soil_pct:.2f}%")
     print(f"Tổng diện tích vùng : {total_m2:.2f} m² | {total_m2/10000:.4f} ha")
+
+    stats = {
+        "crs": f"EPSG:{utm_epsg}",
+        "pixel_area_m2": pixel_area_m2,
+        "total": {"pixels": veg_px + soil_px, "area_m2": total_m2, "area_ha": total_m2 / 10000},
+        "vegetation": {"pixels": veg_px, "area_m2": veg_m2, "area_ha": veg_m2 / 10000, "percent": veg_pct},
+        "soil_other": {"pixels": soil_px, "area_m2": soil_m2, "area_ha": soil_m2 / 10000, "percent": soil_pct},
+    }
+    OUTPUT_STATS_JSON.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] Đã lưu thống kê tại: {OUTPUT_STATS_JSON}")
     print(f"\n[OK] Đã lưu ảnh phân loại tại: {output_tif}")
 
     out_ds = None
@@ -118,10 +130,10 @@ def analyze_vegetation_and_area(
 
 
 if __name__ == "__main__":
-    # Đổi utm_epsg=32649 nếu khu vực chụp nằm ở miền Nam Việt Nam
+    # Khu vực ảnh hiện tại ở Ohio, Hoa Kỳ (UTM zone 17N).
     analyze_vegetation_and_area(
         INPUT_NORMALIZED_TIF,
         OUTPUT_CLASS_TIF,
         exg_threshold=0.08,
-        utm_epsg=32648,
+        utm_epsg=32617,
     )
