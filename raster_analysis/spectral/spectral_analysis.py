@@ -45,13 +45,22 @@ def analyze_vegetation_and_area(
 
     exg = 2.0 * g_norm - r_norm - b_norm
 
-    # 5. Phân loại: 0 = NoData, 1 = Thực vật, 2 = Đất / Khác
+    # 5. Phân loại RGB gần đúng: 0 = NoData, 1 = thực vật, 2 = đất trống, 3 = lớp khác.
     class_map = np.zeros(r.shape, dtype=np.uint8)
     veg_mask = valid_mask & (exg > exg_threshold)
-    soil_mask = valid_mask & (~veg_mask)
+    # Đất trống thường có tông ấm: R > G > B. Mái đỏ/nâu có thể bị nhầm thành đất.
+    soil_mask = (
+        valid_mask
+        & (~veg_mask)
+        & (r_norm > g_norm + 0.025)
+        & (g_norm > b_norm + 0.015)
+        & ((r_norm - b_norm) > 0.10)
+    )
+    other_mask = valid_mask & (~veg_mask) & (~soil_mask)
 
     class_map[veg_mask] = 1
     class_map[soil_mask] = 2
+    class_map[other_mask] = 3
 
     # 6. Xuất ảnh phân loại ra GeoTIFF
     driver = gdal.GetDriverByName("GTiff")
@@ -98,31 +107,67 @@ def analyze_vegetation_and_area(
     # 8. Thống kê số pixel và diện tích từng lớp
     veg_px = int(np.sum(class_map == 1))
     soil_px = int(np.sum(class_map == 2))
+    other_px = int(np.sum(class_map == 3))
 
     veg_m2 = veg_px * pixel_area_m2
     soil_m2 = soil_px * pixel_area_m2
-    total_m2 = veg_m2 + soil_m2
+    other_m2 = other_px * pixel_area_m2
+    total_m2 = veg_m2 + soil_m2 + other_m2
 
     veg_pct = (veg_m2 / total_m2 * 100.0) if total_m2 > 0 else 0.0
     soil_pct = (soil_m2 / total_m2 * 100.0) if total_m2 > 0 else 0.0
+    other_pct = (other_m2 / total_m2 * 100.0) if total_m2 > 0 else 0.0
 
     print("=== KẾT QUẢ PHÂN TÍCH PHỔ & DIỆN TÍCH ===")
     print(f"Ngưỡng ExG sử dụng  : > {exg_threshold}")
     print(f"Hệ UTM tính diện tích: EPSG:{utm_epsg}")
     print(f"Diện tích 1 pixel   : {pixel_area_m2:.4f} m²")
     print(f"Thực vật (Class 1)  : {veg_px} px | {veg_m2:.2f} m² | {veg_m2/10000:.4f} ha | {veg_pct:.2f}%")
-    print(f"Đất / Khác (Class 2): {soil_px} px | {soil_m2:.2f} m² | {soil_m2/10000:.4f} ha | {soil_pct:.2f}%")
+    print(f"Đất trống (Class 2)  : {soil_px} px | {soil_m2:.2f} m² | {soil_m2/10000:.4f} ha | {soil_pct:.2f}%")
+    print(f"Khác (Class 3)       : {other_px} px | {other_m2:.2f} m² | {other_m2/10000:.4f} ha | {other_pct:.2f}%")
     print(f"Tổng diện tích vùng : {total_m2:.2f} m² | {total_m2/10000:.4f} ha")
 
     stats = {
         "crs": f"EPSG:{utm_epsg}",
         "pixel_area_m2": pixel_area_m2,
-        "total": {"pixels": veg_px + soil_px, "area_m2": total_m2, "area_ha": total_m2 / 10000},
+        "total": {"pixels": veg_px + soil_px + other_px, "area_m2": total_m2, "area_ha": total_m2 / 10000},
         "vegetation": {"pixels": veg_px, "area_m2": veg_m2, "area_ha": veg_m2 / 10000, "percent": veg_pct},
-        "soil_other": {"pixels": soil_px, "area_m2": soil_m2, "area_ha": soil_m2 / 10000, "percent": soil_pct},
+        "soil": {"pixels": soil_px, "area_m2": soil_m2, "area_ha": soil_m2 / 10000, "percent": soil_pct},
+        "other": {"pixels": other_px, "area_m2": other_m2, "area_ha": other_m2 / 10000, "percent": other_pct},
     }
     OUTPUT_STATS_JSON.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[OK] Đã lưu thống kê tại: {OUTPUT_STATS_JSON}")
+
+    # Tạo preview RGBA để bản đồ hiển thị đủ ba lớp; giữ đúng tỉ lệ raster.
+    preview_path = PROJECT_ROOT / "data" / "raster" / "classification_preview.png"
+    preview_width = min(1600, ds.RasterXSize)
+    preview_height = max(1, round(ds.RasterYSize * preview_width / ds.RasterXSize))
+    small_classes_ds = gdal.Translate(
+        "", out_ds,
+        options=gdal.TranslateOptions(
+            format="MEM", width=preview_width, height=preview_height, resampleAlg="nearest"
+        ),
+    )
+    small_classes = small_classes_ds.GetRasterBand(1).ReadAsArray()
+    rgba_ds = gdal.GetDriverByName("MEM").Create(
+        "", preview_width, preview_height, 4, gdal.GDT_Byte
+    )
+    rgba_ds.SetGeoTransform(small_classes_ds.GetGeoTransform())
+    rgba_ds.SetProjection(small_classes_ds.GetProjection())
+    rgba = np.zeros((4, preview_height, preview_width), dtype=np.uint8)
+    for class_id, color in {
+        1: (34, 197, 94, 210),
+        2: (202, 151, 67, 220),
+        3: (96, 125, 139, 220),
+    }.items():
+        rgba[:, small_classes == class_id] = np.array(color, dtype=np.uint8)[:, None]
+    for band_index in range(4):
+        rgba_ds.GetRasterBand(band_index + 1).WriteArray(rgba[band_index])
+    rgba_ds.GetRasterBand(4).SetRasterColorInterpretation(gdal.GCI_AlphaBand)
+    gdal.Translate(str(preview_path), rgba_ds, options=gdal.TranslateOptions(format="PNG"))
+    rgba_ds = None
+    small_classes_ds = None
+    print(f"[OK] Đã lưu preview 3 lớp tại: {preview_path}")
     print(f"\n[OK] Đã lưu ảnh phân loại tại: {output_tif}")
 
     out_ds = None

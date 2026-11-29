@@ -41,16 +41,20 @@ async function loadClassificationStats() {
     const stats = await r.json();
     $("vegetation-area").textContent = areaLabel(stats.vegetation.area_m2, stats.vegetation.area_ha);
     $("vegetation-share").textContent = `${stats.vegetation.percent.toFixed(1)}% tổng diện tích`;
-    $("soil-area").textContent = areaLabel(stats.soil_other.area_m2, stats.soil_other.area_ha);
-    $("soil-share").textContent = `${stats.soil_other.percent.toFixed(1)}% tổng diện tích`;
+    $("soil-area").textContent = areaLabel(stats.soil.area_m2, stats.soil.area_ha);
+    $("soil-share").textContent = `${stats.soil.percent.toFixed(1)}% tổng diện tích`;
+    $("other-area").textContent = areaLabel(stats.other.area_m2, stats.other.area_ha);
+    $("other-share").textContent = `${stats.other.percent.toFixed(1)}% tổng diện tích`;
     $("total-area").textContent = areaLabel(stats.total.area_m2, stats.total.area_ha);
   } catch (error) {
     console.error("Classification stats:", error);
     $("vegetation-area").textContent = "Chưa có số liệu";
     $("soil-area").textContent = "Chưa có số liệu";
+    $("other-area").textContent = "Chưa có số liệu";
     $("total-area").textContent = "Chạy lại spectral_analysis.py";
     $("vegetation-share").textContent = "";
     $("soil-share").textContent = "";
+    $("other-share").textContent = "";
   }
 }
 function label(f,i) {
