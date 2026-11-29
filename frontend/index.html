@@ -8,7 +8,7 @@
 <header><div><h1>GIS AI <small>WebGIS Platform</small></h1><p>UAV Orthophoto · Raster Classification · YOLO</p></div><div id="status">● Đang tải dữ liệu...</div></header>
 <main><aside>
 <section class="panel"><h2>Điều khiển lớp dữ liệu</h2>
-<label><span>▰ Bản đồ nền CARTO</span><input id="toggle-base" type="checkbox" checked></label>
+<label><span>▰ Bản đồ nền OpenStreetMap</span><input id="toggle-base" type="checkbox" checked></label>
 <label><span>▰ Orthophoto RGB</span><input id="toggle-ortho" type="checkbox" checked></label>
 <label><span>▰ Phân loại thực vật / đất</span><input id="toggle-class" type="checkbox"></label>
 <label><span>▰ Đối tượng YOLO</span><input id="toggle-yolo" type="checkbox" checked></label>
@@ -30,6 +30,4 @@
 </section></main>
 <dialog id="details"><form method="dialog"><button class="close">×</button></form><h2 id="detail-title">Thông tin đối tượng</h2><dl id="detail-content"></dl></dialog>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/georaster/dist/georaster.browser.bundle.min.js"></script>
-<script src="https://unpkg.com/georaster-layer-for-leaflet/dist/georaster-layer-for-leaflet.min.js"></script>
 <script src="main.js"></script></body></html>
