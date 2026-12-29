@@ -1,8 +1,12 @@
 
 import json
+import sys
 from pathlib import Path
 
 import rasterio
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 # Xác định thư mục gốc của dự án
